@@ -6,11 +6,14 @@
  *  · --write   : 위 임계값을 client/src/config/selective_picks.json 에 기록
  *  · --track   : 현재 config 임계값으로 티어별 실측
  *  · --from YYYYMMDD : 시작일 필터(선택)
+ *  · --band    : 주목 문턱 후보(0.60~0.71)별 주목 구간·강추+주목 실측 (강추 문턱 고정)
+ *  · --live    : 경주 전에 만들어진 라이브 예측만(isLivePrediction)
  * 사용: npm run probe:picks [-- --strong 0.85 --watch 0.75 --write]
  */
 import 'dotenv/config';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { getLocalDb } from '../src/db/localDb.js';
+import { isLivePrediction } from '../src/utils/syncHealth.js';
 import {
   buildSelectionCurve, tierAccuracy, pickThreshold, type PredRow,
 } from '../src/engine/eval/selectivePicks.js';
@@ -23,22 +26,51 @@ function arg(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-async function loadRows(from?: number): Promise<PredRow[]> {
+async function loadRows(from?: number, liveOnly = false): Promise<PredRow[]> {
   const db = await getLocalDb();
   let q = db.from('predictions')
-    .select('race_date, meet, rc_no, p_top3, p_win, actual_ord')
+    .select('race_date, meet, rc_no, p_top3, p_win, actual_ord, created_at')
     .not('actual_ord', 'is', null)
     .not('p_top3', 'is', null);
   if (from) q = q.gte('race_date', from);
   const { data, error } = await q;
   if (error) throw error;
-  return (data ?? []) as PredRow[];
+  const rows = (data ?? []) as (PredRow & { created_at: string | null })[];
+  return liveOnly ? rows.filter((r) => isLivePrediction(r.created_at, r.race_date)) : rows;
+}
+
+/** --band: 주목 문턱 후보별 [w, 강추) 구간 실측 + 문턱 이상 전체(강추 포함). 95% 구간은 정규근사. */
+function printBand(rows: PredRow[], strongMin: number): void {
+  const ci = (p: number, n: number): string => {
+    if (!n) return '-';
+    const h = 1.96 * Math.sqrt((p * (1 - p)) / n);
+    return `${pct(Math.max(0, p - h))}~${pct(Math.min(1, p + h))}`;
+  };
+  console.log(`\n── 주목 문턱 후보 (강추 ≥ ${strongMin} 고정) ──`);
+  console.log('주목 ≥ | 주목 건수 | 주목 연승 | 95% 구간      | 강추+주목 건수 | 강추+주목 연승');
+  for (let w = 0.60; w <= 0.71 + 1e-9; w += 0.01) {
+    const t = Number(w.toFixed(2));
+    const [strong, watch] = tierAccuracy(rows, strongMin, t);
+    const both = strong.picks + watch.picks;
+    const bothHit = both ? (strong.placeHitRate * strong.picks + watch.placeHitRate * watch.picks) / both : 0;
+    console.log(
+      ` ${t.toFixed(2)}  | ${String(watch.picks).padStart(9)} | ${pct(watch.placeHitRate).padStart(9)} | ${ci(watch.placeHitRate, watch.picks).padEnd(13)} | ` +
+      `${String(both).padStart(14)} | ${pct(bothHit).padStart(13)}`,
+    );
+  }
 }
 
 async function main(): Promise<void> {
   const from = arg('--from') ? Number(arg('--from')) : undefined;
-  const rows = await loadRows(from);
-  console.log(`📊 선별 표시 probe — 사후 예측 ${rows.length}행${from ? ` (≥${from})` : ''}\n`);
+  const liveOnly = process.argv.includes('--live');
+  const rows = await loadRows(from, liveOnly);
+  console.log(`📊 선별 표시 probe — 사후 예측 ${rows.length}행${from ? ` (≥${from})` : ''}${liveOnly ? ' · 라이브만' : ''}\n`);
+
+  if (process.argv.includes('--band')) {
+    const cfg = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
+    printBand(rows, cfg.tiers.strong.minProb);
+    return;
+  }
 
   const grid: number[] = [];
   for (let t = 0.5; t <= 0.95 + 1e-9; t += 0.05) grid.push(Number(t.toFixed(2)));
