@@ -30,7 +30,30 @@ KRA Analyzer 프론트엔드를 **Vercel** 에 배포하고, **GitHub Actions** 
 
 5. **Deploy** 클릭 → 첫 배포 완료까지 대기
 
-> ⚠️ **service_role key 는 절대 등록하지 말 것.** 프론트엔드는 anon key 만 사용하며, 데이터 보호는 RLS 정책이 담당합니다.
+> ⚠️ **`VITE_` 변수에는 service_role key 를 절대 넣지 말 것.** 프론트엔드는 anon key 만 사용하며, 데이터 보호는 RLS 정책이 담당합니다.
+> 예외: AI 코멘트 서버 함수(`api/comment.ts`)용 `SUPABASE_SERVICE_ROLE_KEY` 는 `VITE_` 접두사 **없이** 서버 전용 변수로만 등록합니다(아래 §2.1).
+
+### 2.1 AI 코멘트용 서버 환경변수 + 배포 순서 (2026-12-05)
+
+> ## ⚠️ 배포 순서 — 반드시 이 순서
+> 1. **Supabase SQL Editor에서 `supabase/migrations/020_prediction_reasons.sql` 실행** (멱등, 여러 번 실행해도 안전)
+> 2. Vercel 환경변수 등록(아래) 후 재배포
+> 3. **그 다음에** `feat/race-reasons`를 main에 머지
+>
+> 반대로(머지 먼저) 하면 GitHub Actions 출마표 sync가 `predictions.reasons` 컬럼이 없어 insert에 실패합니다. migration 적용·Vercel env 설정은 사용자가 직접 합니다.
+
+`api/comment.ts`(Vercel Edge 함수)용 서버 변수 — `VITE_` 접두사 **없이**(브라우저 번들에 안 실림) 등록:
+
+| Key | 설명 | 필수 |
+|-----|------|------|
+| `ANTHROPIC_API_KEY` | Claude 호출 | 필수 |
+| `SUPABASE_URL` | Supabase Project URL (서버용, `VITE_` 아님) | 필수 |
+| `SUPABASE_SERVICE_ROLE_KEY` | `race_comments` 저장·조회(RLS 우회). 서버 전용 | 필수 |
+| `COMMENT_MODEL` | Claude 모델 id. 없으면 기본 `claude-sonnet-5-5` | 선택 |
+| `SYNC_SECRET` | 암구호(`/api/sync`용으로 이미 등록됨 — 그대로 공용) | 이미 있음 |
+
+하나라도 빠지면 `/api/comment`가 500을 돌려줍니다. 배포 후 확인: 머지 뒤 다음 수요일 출마표 sync가 끝나면 SQL Editor에서
+`select reasons is not null, count(*) from predictions where race_date >= <다음 금요일> group by 1` → 이유가 채워졌는지 보고, AI 예측 화면에서 칩 확인 → 한 경주에서 [AI 코멘트 만들기].
 
 ---
 
@@ -77,9 +100,10 @@ Vercel 의 GitHub Integration 이 자동으로 처리합니다 — 별도 GitHub
 | 변수 | 사용처 | 등록 위치 |
 |------|--------|-----------|
 | `KRA_API_KEY` | sync 작업 (로컬/스케줄러) | 로컬 `.env` |
-| `SUPABASE_URL` | sync 작업 | 로컬 `.env` |
-| `SUPABASE_SERVICE_ROLE_KEY` | sync 작업 (RLS 우회) | 로컬 `.env` — **절대 Vercel/Git 에 올리지 말 것** |
-| `ANTHROPIC_API_KEY` | AI 인사이트 (백엔드) | 로컬 `.env` |
+| `SUPABASE_URL` | sync 작업 · `/api/comment` | 로컬 `.env` · Vercel(서버 전용) |
+| `SUPABASE_SERVICE_ROLE_KEY` | sync 작업 · `/api/comment` (RLS 우회) | 로컬 `.env` · Vercel **서버 전용**(`VITE_` 금지) — Git 에는 절대 금지 |
+| `ANTHROPIC_API_KEY` | AI 코멘트 (`api/comment.ts`) | Vercel(서버 전용) · 로컬 `.env` |
+| `SYNC_SECRET` · `COMMENT_MODEL`(선택) | `/api/sync`·`/api/comment` | Vercel (서버 전용) |
 | `VITE_SUPABASE_URL` | 프론트엔드 빌드 | Vercel + `client/.env` |
 | `VITE_SUPABASE_ANON_KEY` | 프론트엔드 빌드 | Vercel + `client/.env` |
 

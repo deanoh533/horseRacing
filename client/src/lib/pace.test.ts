@@ -5,7 +5,7 @@ import { classifyRunningStyle, type RunningStyle } from './runningStyle';
 
 const S = (s: string) => s as RunningStyle;
 
-describe('computeRacePace — 서버 computePaceType 동일 규칙', () => {
+describe('computeRacePace — 서버 computePace 동일 규칙', () => {
   it('선두권(front|pace) 3마리 이상 → HOT', () => {
     const r = computeRacePace([S('front'), S('pace'), S('pace'), S('stalker'), S('closer')]);
     expect(r).toEqual({ paceType: 'HOT', frontCount: 3, knownCount: 5, total: 5 });
@@ -30,7 +30,7 @@ describe('computeRacePace — 서버 computePaceType 동일 규칙', () => {
     expect(computeRacePace([])).toBeNull();
   });
   it('서버 규칙 동치 — (avg,std) 표 기반 대조', () => {
-    // 서버 computePaceType(scorePredictor.ts): avg≤0.35 && !(std≥0.35) 카운트, ≥3 HOT / ≤1 SLOW
+    // 서버 computePace(scorePredictor.ts): avg≤0.35 && !(std≥0.35) 카운트, ≥3 HOT / ≤1 SLOW
     const horses: Array<[number | null, number | null]> = [
       [0.10, 0.10], [0.30, 0.20], [0.34, 0.10], [0.50, 0.10], [0.80, 0.10], [0.20, 0.40], // free
     ];

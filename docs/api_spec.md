@@ -527,6 +527,21 @@ PK: `(race_date, meet, rc_no, hr_name)`
 | `predicted_rank` | number | 예측 순위 |
 | `item_scores` | JSON | 항목별 세부 점수 (`ItemScore[]`) |
 | `actual_ord` | number\|null | 실제 착순 (경기 후 채워짐) |
+| `reasons` | JSONB\|null | 예측 이유 (migration 020). 선형 모델 예측만 채움 — 섀도·rho-legacy·옛 행은 null. 형태는 아래 |
+
+**`reasons` 형태** (`PredictionReasons`, `src/engine/reasons/types.ts`):
+
+```
+{ v: 1,
+  groups: { <묶음id 23개>: { contrib, rel, dir:'up'|'down'|'flat', value, missing, field_rank, field_n, text } },
+  ref:    { gate_test: { test_date, meet, rank, field_n, time_sec, reason, verdict } | null },
+  race:   { pace_type:'HOT'|'NORMAL'|'SLOW', front_count } }
+```
+
+- 묶음 23개는 모델 피처를 사람이 읽는 단위로 묶은 것(스펙 §4.1). `rel = contrib − 출전마 contrib 평균`(로짓 단위)이 강약 판정 기준이고 `dir`는 거기서 나온다. `value`·`text`는 보여주기용.
+- `ref.gate_test`는 **모델 밖 참고 정보**(주행심사, `gate_tests` 조회) — 묶음에 섞이지 않는다.
+- 21항목 `item_scores`와는 별개 경로(둘 다 같이 저장).
+- 스펙: [docs/superpowers/specs/2026-12-05-race-reasons-ai-comment-design.md](superpowers/specs/2026-12-05-race-reasons-ai-comment-design.md)
 
 #### `training_logs` — 훈련 기록
 
@@ -670,6 +685,25 @@ PK: `(test_date, meet, trno, hr_no)`
 
 > 마사회 홈페이지 스크래핑(§1.11)을 `scripts/gateTestSync.ts`가 멱등 upsert. 값은 원문 보존, 해석은 피처 단계. RLS는 `combo_dividends`와 동일(anon 읽기 / service_role 쓰기). 미러 증분 대상.
 
+#### `race_comments` — AI 경주 코멘트 (migration 020, 2026-12-05 작성 · Supabase 적용은 사용자)
+
+PK: `id` (BIGSERIAL). 같은 경주에 여러 번 쌓이는 **insert 전용**(덮어쓰기 없음) — 화면은 `kind='pre'` 중 `created_at` 최신 1건을 보여준다.
+
+| 컬럼 | 타입 | 설명 |
+|------|------|------|
+| `id` | bigint | PK |
+| `race_date` / `meet` / `rc_no` | number | 경주 키 |
+| `kind` | string | `'pre'`(경주 전) \| `'post'`(경주 후, 아직 미사용) — CHECK |
+| `body` | string | 코멘트 본문 |
+| `model` | string | 실제 쓴 Claude 모델 id |
+| `prompt_version` | string | 프롬프트 버전(현재 `'pre-v1'`) |
+| `model_version` | number\|null | 그때 예측 모델 버전(`predictions.model_version`) |
+| `input` | JSONB | Claude에 넣은 입력 그대로(재현·검증용). 결과·경주일 상태 필드 없음 |
+| `usage` | JSONB\|null | Anthropic 토큰 사용량 |
+| `created_at` | timestamptz | 생성 시각 |
+
+> RLS: anon 읽기 / 쓰기는 `/api/comment`가 service_role로만. 인덱스 `(race_date, meet, rc_no, kind, created_at DESC)`.
+
 ---
 
 ### 2.2 뷰 (Views)
@@ -739,6 +773,8 @@ PK: `(test_date, meet, trno, hr_no)`
 | `usePredictionsByRace` | `rcDate, meet, rcNo` | `Prediction[]` | 10분 |
 | `usePredictionsByDate` | `rcDate` | `PredictionPreview[]` | 10분 |
 | `useAvailableDates` | — | `number[]` | 1시간 |
+| `useRaceComment` | `rcDate, meet, rcNo` | `RaceComment \| null` (`race_comments` kind='pre' 최신 1건) | 10분 |
+| `useCreateRaceComment` | (mutation) `{race_date, meet, rc_no}` | `RaceComment` — `POST /api/comment` 호출, 헤더 `x-sync-key`는 localStorage `kra_sync_key`. 성공 시 `race-comment` 쿼리 무효화. 401·429·409는 한국어 메시지로 변환 | — |
 
 #### 말 이력/분석
 
@@ -797,19 +833,36 @@ PK: `(test_date, meet, trno, hr_no)`
 
 | 항목 | 값 |
 |------|---|
-| SDK | `@anthropic-ai/sdk` v0.30.0 |
-| API 키 | `ANTHROPIC_API_KEY` (`sk-ant-...`) |
-| 월별 한도 | `ANTHROPIC_MONTHLY_LIMIT` (기본 5 USD) |
-| 일별 한도 | `ANTHROPIC_DAILY_LIMIT` (기본 0.20 USD) |
-| 상태 | ⏳ **미구현** — 환경변수·한도 설정만 존재 |
+| 호출 위치 | Vercel Edge 함수 `api/comment.ts` (로직은 `api/_lib/comment/`) — SDK 없이 `fetch`로 `https://api.anthropic.com/v1/messages` 직접 호출(`anthropic-version: 2023-06-01`, `max_tokens: 1500`) |
+| API 키 | env `ANTHROPIC_API_KEY` (`sk-ant-...`, Vercel) |
+| 모델 | env `COMMENT_MODEL` 우선, 없으면 기본 `claude-sonnet-5-5`. 실제 쓴 값은 `race_comments.model`에 기록 |
+| 프롬프트 버전 | `PROMPT_VERSION = 'pre-v1'` (`api/_lib/comment/prompt.ts`) → `race_comments.prompt_version` |
+| 상태 | 경주 전(`pre`) 코멘트 구현(2026-12-05). 결과 후(`post`)·PDF·유튜브 대본은 미구현 |
 
-### 향후 계획
+### 3.1 `POST /api/comment` — 클릭형 AI 경주 코멘트
 
-- 경주별 AI 코멘트 자동 생성
-- PDF 보고서 생성
-- 유튜브 대본 자동 생성
+화면에서 [AI 코멘트 만들기]를 누를 때만 호출(자동 생성 없음 → 비용 통제).
 
-구현 위치 예정: `src/ai/` (현재 비어 있음)
+**요청**
+- 헤더: `x-sync-key: <SYNC_SECRET>` (`/api/sync`와 같은 암구호), `content-type: application/json`
+- 본문: `{ "race_date": 20261211, "meet": 1, "rc_no": 3 }` — 셋 다 정수, `race_date`는 8자리, `meet`은 1·3·4 중 하나
+
+**처리 순서**: 메서드 → env 4개 → 암구호 → 본문 검증 → `predictions`(최신 행/말)·`races` 조회 → 이유 데이터 확인 → 직전 코멘트 시각 확인(연타 방지) → Claude 호출 → `race_comments` insert.
+
+**응답**
+
+| 코드 | 의미 |
+|---|---|
+| 200 | `{ ok: true, comment: <저장된 race_comments 행> }` |
+| 400 | 본문 JSON 파싱 실패 또는 키 형식 오류 |
+| 401 | `x-sync-key` 불일치 |
+| 405 | POST 아님 |
+| 409 | 그 경주에 `reasons` 있는 예측이 없음("이 경주는 이유 데이터가 없어요") |
+| 429 | 같은 경주에 60초 안에 만든 코멘트가 있음 |
+| 500 | 서버 env 미설정(`SYNC_SECRET`·`ANTHROPIC_API_KEY`·`SUPABASE_URL`·`SUPABASE_SERVICE_ROLE_KEY`) |
+| 502 | Supabase 조회·저장 실패 / Claude 호출 실패·비정상 응답·빈 응답 |
+
+**입력 규칙**: Claude에 넘기는 `input`에는 결과·경주일 상태(`actual_ord`·`ord`·주로상태·날씨·구간 결과·배당)를 **넣지 않는다**. 주행심사는 "참고(모델 밖)"로만 표기.
 
 ---
 
@@ -841,7 +894,9 @@ Supabase: { data, error } 구조 분해 → error 있으면 throw
 | `SUPABASE_SERVICE_ROLE_KEY` | 백엔드 `src/db/supabase.ts` (RLS 우회) |
 | `VITE_SUPABASE_URL` | 프론트 `client/src/lib/supabase.ts` |
 | `VITE_SUPABASE_ANON_KEY` | 프론트 `client/src/lib/supabase.ts` |
-| `ANTHROPIC_API_KEY` | 백엔드 `src/utils/env.ts` (미구현) |
+| `ANTHROPIC_API_KEY` | Vercel Edge `api/comment.ts` (AI 코멘트) · 백엔드 `src/utils/env.ts`(미사용) |
+| `SYNC_SECRET` | Vercel Edge `api/sync.ts`·`api/comment.ts` (암구호 `x-sync-key` 대조) |
+| `COMMENT_MODEL` | (선택) `api/comment.ts` 모델 id. 기본 `claude-sonnet-5-5` |
 
 ### 관련 문서
 

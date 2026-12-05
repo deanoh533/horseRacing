@@ -122,6 +122,18 @@ ScoreEngine.score(rows)
   → 순위 정렬 → predicted_rank
 ```
 
+**예측 이유(reasons, 2026-12-05)** — 같은 채점 단계에서 선형 모델(로지스틱) 예측일 때만 말별 이유를 만든다(섀도·rho-legacy는 null):
+
+```
+scoreRaceRows
+  → gate_tests 조회 (fetchGateTestRefs: 마번별 최근 주행심사 — 모델 밖 참고, 실패해도 경고만 하고 진행)
+  → computePace(styleMap) → 경주 페이스 (HOT/NORMAL/SLOW)
+  → buildRaceReasons(피처 기여도 contrib → 23개 묶음 → rel = contrib − 출전마 평균 → ▲/▼/flat + 문장)
+  → predictions.reasons (JSONB, migration 020)
+```
+
+화면 칩(`ReasonChips`)은 이 값을, AI 코멘트(`POST /api/comment` → `race_comments`)는 같은 값을 입력으로 쓴다. 상세 → [api_spec §2.1 predictions·race_comments / §3.1](api_spec.md).
+
 같은 `predictRace()` 함수가 `ord NULL/유무`로 자동 분기:
 
 | ord | 모드 | 용도 |

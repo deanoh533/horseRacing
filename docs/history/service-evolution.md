@@ -51,6 +51,7 @@ v3.0에서 14개 항목으로 출발한 점수 체계는 v5.0에서 실사용 �
 | 2026-06-20 | Platt 캘리브레이션 라이브 배포 (p_win/p_top3 표시) | 첫 서비스 캘리브레이션 |
 | 2026-06-20 | training_logs 376k 업로드 (6,540→376,372행) | 업로드·백필 |
 | 2026-06-25 | /picks '오늘의 강추' 뷰 + PickBadge 강추/주목 + 통계 선별 적중률 섹션 | 선별 표시 트랙 C |
+| 2026-12-05 | 예측 이유(predictions.reasons, 23묶음) 저장 + AI 예측 화면 이유 칩 + 클릭형 AI 경주 코멘트(/api/comment, race_comments) | 예측 설명·AI 코멘트 |
 
 상세 현재 상태 → [docs/status/06-ui](../status/06-ui.md) · 모델 변천 → [modeling-history](modeling-history.md)
 

@@ -3,7 +3,7 @@
  * 실제 경주 전개와 맞물리는지 확인. 로컬 미러 전용(egress 0), 사후 데이터.
  *
  * 예측 페이스: 출전마 as-of 성향(그 경주 이전 성적만)으로 선두권 마릿수 → HOT/NORMAL/SLOW.
- *   규칙 SSOT = src/engine/scorePredictor.ts computePaceType (아래 paceTypeFromStyles로 4줄 복제).
+ *   규칙 SSOT = src/engine/scorePredictor.ts computePace (아래 paceTypeFromStyles로 4줄 복제).
  *   as-of 성향 = computeAsOfHorseStats(순수함수) 그대로 재사용 → 산식 갈림 없음.
  * 실측 페이스: 그 경주 avg_s1f − pacePar → labelPastRacePace → HOT/NORMAL/SLOW (속도 기반).
  *
@@ -21,7 +21,7 @@ const HISTORY = 60;      // 말별 as-of 윈도우 — production fetchAsOfHorse
 const PAGE = 5000;
 const BUCKETS: PaceBucket[] = ['HOT', 'NORMAL', 'SLOW'];
 
-/** SSOT: src/engine/scorePredictor.ts computePaceType — 규칙 동일 유지(선두권=avg≤0.35 & 자유마 제외). */
+/** SSOT: src/engine/scorePredictor.ts computePace — 규칙 동일 유지(선두권=avg≤0.35 & 자유마 제외). */
 function paceTypeFromStyles(
   styles: Array<{ avg: number | null; std: number | null }>
 ): { type: PaceBucket; front: number; known: number; total: number } {

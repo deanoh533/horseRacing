@@ -77,7 +77,7 @@
 | 18 | age_sex | 나이·성별 | `age`, `sex_mare`, `sex_gelding`, `x_young_short`, `x_old_long` | 6세 암말 |
 | 19 | season | 계절 성적 | `season_top3`, `season_n` | 겨울 5전 top3 3회 |
 | 20 | popularity | 과거 인기 | `recent_pop_top2` | 최근 5전 중 4번 인기 1~2위 |
-| 21 | training | 조교 | `train_*` 11개 | 주 3회 조교, 마지막 기수 기승 |
+| 21 | training | 조교 | `train_*` 12개 | 주 3회 조교, 마지막 기수 기승 |
 | 22 | medical | 의료 | `med_bled_asof/days_since`, `med_fatigue_asof/days_since` | 45일 전 피로회복 처치 |
 | 23 | body_weight | 마체중 | `weight_diff_last/slope/n`, `body_weight`, `body_weight_minus_field_mean` | 3전 연속 체중 증가 |
 

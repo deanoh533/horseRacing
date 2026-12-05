@@ -1,6 +1,6 @@
 /**
  * 경주 단위 페이스 예상 (F-001) — 순수 계산 + 표시 상수.
- * 판정 규칙은 서버 src/engine/scorePredictor.ts:computePaceType 과 동일해야 한다
+ * 판정 규칙은 서버 src/engine/scorePredictor.ts:computePace 과 동일해야 한다
  * (선두권 = front|pace = avg≤0.35 & 자유마 제외, ≥3 HOT / ≤1 SLOW / 그 외 NORMAL).
  * 서버 규칙 변경 시 이 파일과 pace.test.ts의 동치 테스트를 함께 갱신할 것.
  * 스펙: docs/superpowers/specs/2026-07-16-f001-pace-ui-design.md
