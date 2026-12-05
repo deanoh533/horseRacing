@@ -31,9 +31,9 @@ const feat = (h: HorseRecord, name: string): number | null => {
   return v == null || !Number.isFinite(v) ? null : v;
 };
 const pct = (v: number) => (Number.isFinite(v) ? `${(v * 100).toFixed(1)}%` : '  -  ').padStart(6);
-const key = (d: number, m: number, r: number, p: number) => `${d}-${m}-${r}-${p}`;
+const key = (d: number, m: number, r: number, name: string) => `${d}-${m}-${r}-${name}`;
 
-interface Pred { race_date: number; meet: number; rc_no: number; pthr_no: number; p_top3: number; actual_ord: number; created_at: string | null }
+interface Pred { race_date: number; meet: number; rc_no: number; hr_name: string; p_top3: number; actual_ord: number; created_at: string | null }
 
 function printTable(title: string, stats: SliceStat[]): void {
   console.log(`\n── ${title} ──`);
@@ -51,7 +51,7 @@ async function main(): Promise<void> {
   const db = await getLocalDb();
 
   const { data, error } = await db.from('predictions')
-    .select('race_date, meet, rc_no, pthr_no, p_top3, actual_ord, created_at')
+    .select('race_date, meet, rc_no, hr_name, p_top3, actual_ord, created_at')
     .gte('race_date', from).lte('race_date', to)
     .not('actual_ord', 'is', null).not('p_top3', 'is', null).gte('p_top3', WATCH);
   if (error) throw error;
@@ -70,14 +70,18 @@ async function main(): Promise<void> {
       pthrNo: h.pthrNo, winOdds: h.winOdds,
       recentPopTop2: feat(h, 'recent_pop_top2'), ratingRel: feat(h, 'rating_rel'),
     })));
-    for (const [p, v] of a) annMap.set(key(race.raceDate, race.meet, race.rcNo, p), v);
+    // predictions는 말 이름(hr_name)으로 식별 — 출전번호 → 이름으로 옮겨 담는다
+    for (const h of race.horses) {
+      const v = a.get(h.pthrNo);
+      if (v) annMap.set(key(race.raceDate, race.meet, race.rcNo, h.hrName), v);
+    }
   }
 
   const all: PickRow[] = [];
   const live: PickRow[] = [];
   let unmatched = 0;
   for (const p of preds) {
-    const ann = annMap.get(key(p.race_date, p.meet, p.rc_no, p.pthr_no));
+    const ann = annMap.get(key(p.race_date, p.meet, p.rc_no, p.hr_name));
     const tier = classifyTier(p.p_top3, STRONG, WATCH);
     if (!ann || !tier) { unmatched++; continue; }
     const row: PickRow = { tier, placeHit: p.actual_ord >= 1 && p.actual_ord <= 3, ann };
