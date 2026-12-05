@@ -404,6 +404,7 @@ npm run backfill -- --date YYYYMMDD       # 특정 날짜만
 npx tsx scripts/accuracy_stats.ts        # 운영 적중률 (단/연/복승)
 npm run probe:v7-accuracy -- --from YYYYMMDD --to YYYYMMDD  # v7 라이브 판정(강추/주목/전체, model_version별)
 npm run probe:picks-fav [-- --from YYYYMMDD]  # 선별 표시마 × 경주 전 인기 대용값 진단(W-007, 로컬 미러)
+npm run probe:picks -- --band [--live] [--from YYYYMMDD]  # 주목 문턱 후보별 구간·합계 실측 (목표는 문턱 이상 전체 기준)
 ```
 
 **v7 라이브 판정 (`probe:v7-accuracy`):** predictions(수요일 사전 예측, 무변경) × race_entries(금요일 결과 ord)를
@@ -537,4 +538,4 @@ npm run probe:sync-runs -- --from 2026-09-18 --full  # 짧은 폴 로그까지 �
 | 2026-07-12 | sync 자동화·predictions 스냅샷·재학습 동결 정책 섹션 추가 (L-002~005) |
 | 2026-09-18 | 섀도 실험실(`/lab`) 명령어 추가 — `shadow:leak-check`·`shadow:backfill`·`exp:learning`·`learn:logistic --shadow`. 마이그레이션 018 미적용 경고 (재학습 정책 절) |
 | 2026-09-21 | `probe:live-odds` 추가 — 경주 전 조합배당 실시간 여부 관찰(O-005) |
-| 2026-12-05 | `probe:picks-fav` 추가 — 선별 표시마 × 경주 전 인기 대용값 진단(W-007, 종결) |
+| 2026-12-05 | `probe:picks-fav` 추가 — 선별 표시마 × 경주 전 인기 대용값 진단(W-007, 종결) · `probe:picks --band/--live` 추가 |

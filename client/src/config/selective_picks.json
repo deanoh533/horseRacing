@@ -2,6 +2,7 @@
   "version": 1,
   "fitAt": "2026-06-25",
   "metric": "p_top3",
+  "targetBasis": "targetHit = 그 티어 문턱 이상 전체(상위 티어 포함)의 연승 목표. 주목 67%는 강추+주목 합계 기준이며 주목 단독 구간 실측은 약 63% (2026-12-05, npm run probe:picks -- --band)",
   "tiers": {
     "strong": {
       "minProb": 0.72,

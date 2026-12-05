@@ -66,6 +66,8 @@ async function main(): Promise<void> {
   const dup = (data ?? []).length - preds.length;
   if (dup) console.log(`⚠️ 중복 행 ${dup}건 제거 (경주·말당 최신 1행)`);
   console.log(`표시마(p_top3 ≥ ${WATCH}) ${preds.length}건 · ${from}~${to} · 강추 ≥ ${STRONG} · 목표 강추 ${pct(TARGETS.strong)} 주목 ${pct(TARGETS.watch)}`);
+  // 주목 목표는 "문턱 이상 전체(강추 포함)" 기준이라 주목 단독 묶음엔 엄격하다(단독 실측 ~63%). config.targetBasis 참고.
+  console.log('ℹ️ 주목 목표는 강추+주목 합계 기준 — 주목 단독 묶음의 "목표 대비"는 엄격하게 나온다 (단독 실측 ~63%)');
   if (!preds.length) return;
 
   const minDate = Math.min(...preds.map((p) => p.race_date));
