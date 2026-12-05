@@ -1493,7 +1493,8 @@ export function useCreateRaceComment() {
       if (!res.ok) {
         if (res.status === 401) throw new Error('암구호가 맞지 않아요(설정탭 확인)');
         if (res.status === 429) throw new Error('방금 만들었어요. 잠시 후 다시 시도해 주세요');
-        if (res.status === 409 && typeof json.error === 'string') throw new Error(json.error);
+        // 서버가 보낸 원인 문구를 그대로 보여준다(502 원인 파악용)
+        if (typeof json.error === 'string') throw new Error(`${json.error} (${res.status})`);
         throw new Error(`코멘트 생성 실패 (${res.status})`);
       }
       return json.comment as RaceComment;

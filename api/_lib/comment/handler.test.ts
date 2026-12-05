@@ -51,6 +51,19 @@ function req(key = 's', body: unknown = { race_date: 20261206, meet: 1, rc_no: 3
   });
 }
 
+describe('handleComment 환경변수 정리', () => {
+  it('Vercel에 붙여넣은 값의 앞뒤 공백·URL 끝 슬래시를 정리해 Supabase를 부른다', async () => {
+    const { deps, calls } = setup();
+    deps.env = { SYNC_SECRET: 's', ANTHROPIC_API_KEY: ' k\n', SUPABASE_URL: 'https://sb.test/ ', SUPABASE_SERVICE_ROLE_KEY: ' svc\n' };
+    const res = await handleComment(req(), deps);
+    expect(res.status).toBe(200);
+    const sb = calls.find((c) => c.url.includes('/rest/v1/predictions'))!;
+    expect(sb.url.startsWith('https://sb.test/rest/v1/')).toBe(true);
+    expect(sb.headers.apikey).toBe('svc');
+    expect(calls.find((c) => c.url.startsWith('https://api.anthropic.com'))!.headers['x-api-key']).toBe('k');
+  });
+});
+
 describe('handleComment stop_reason', () => {
   it('max_tokens 잘림이면 502·저장 안 함', async () => {
     const { deps, calls } = setup({ stopReason: 'max_tokens' });

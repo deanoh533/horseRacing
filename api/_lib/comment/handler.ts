@@ -27,7 +27,12 @@ function json(obj: unknown, status: number): Response {
 export async function handleComment(req: Request, deps: CommentDeps): Promise<Response> {
   if (req.method !== 'POST') return json({ error: 'POST만 허용' }, 405);
 
-  const { SYNC_SECRET, ANTHROPIC_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = deps.env;
+  // Vercel 대시보드에 붙여넣은 값엔 앞뒤 공백·줄바꿈·URL 끝 슬래시가 섞이기 쉽다 → 정리해서 쓴다
+  const clean = (v: string | undefined) => (v ?? '').trim();
+  const SYNC_SECRET = clean(deps.env.SYNC_SECRET);
+  const ANTHROPIC_API_KEY = clean(deps.env.ANTHROPIC_API_KEY);
+  const SUPABASE_URL = clean(deps.env.SUPABASE_URL).replace(/\/+$/, '');
+  const SUPABASE_SERVICE_ROLE_KEY = clean(deps.env.SUPABASE_SERVICE_ROLE_KEY);
   if (!SYNC_SECRET || !ANTHROPIC_API_KEY || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
     return json({ error: '서버 환경변수 미설정(SYNC_SECRET/ANTHROPIC_API_KEY/SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY)' }, 500);
   }
@@ -56,6 +61,9 @@ export async function handleComment(req: Request, deps: CommentDeps): Promise<Re
       sb('predictions', `select=hr_name,predicted_rank,p_win,p_top3,model_version,reasons,created_at&${raceFilter}`),
       sb('races', `select=rc_name,rc_dist,track_type,age_cond,prize_cond&${raceFilter}`),
     ]);
+    if (pr.status === 401 || rr.status === 401) {
+      return json({ error: 'Supabase가 키를 거부했어요(401) — Vercel의 SUPABASE_SERVICE_ROLE_KEY·SUPABASE_URL이 같은 프로젝트 값인지 확인' }, 502);
+    }
     if (!pr.ok || !rr.ok) return json({ error: `데이터 조회 실패(predictions ${pr.status}/races ${rr.status})` }, 502);
     preds = latestPerHorse((await pr.json()) as PredRow[]);
     race = ((await rr.json()) as RaceRow[])[0];
