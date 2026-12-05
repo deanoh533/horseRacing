@@ -55,7 +55,16 @@ async function main(): Promise<void> {
     .gte('race_date', from).lte('race_date', to)
     .not('actual_ord', 'is', null).not('p_top3', 'is', null).gte('p_top3', WATCH);
   if (error) throw error;
-  const preds = (data ?? []) as Pred[];
+  // predictions엔 과거 중복 행(같은 경주·말 2~5행)이 있다 — 경주·말당 가장 최근 생성 1행만 남긴다
+  const latest = new Map<string, Pred>();
+  for (const p of (data ?? []) as Pred[]) {
+    const k = key(p.race_date, p.meet, p.rc_no, p.hr_name);
+    const cur = latest.get(k);
+    if (!cur || String(p.created_at ?? '') > String(cur.created_at ?? '')) latest.set(k, p);
+  }
+  const preds = [...latest.values()];
+  const dup = (data ?? []).length - preds.length;
+  if (dup) console.log(`⚠️ 중복 행 ${dup}건 제거 (경주·말당 최신 1행)`);
   console.log(`표시마(p_top3 ≥ ${WATCH}) ${preds.length}건 · ${from}~${to} · 강추 ≥ ${STRONG} · 목표 강추 ${pct(TARGETS.strong)} 주목 ${pct(TARGETS.watch)}`);
   if (!preds.length) return;
 
