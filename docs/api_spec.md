@@ -541,6 +541,7 @@ PK: `(race_date, meet, rc_no, hr_name)`
 - 묶음 23개는 모델 피처를 사람이 읽는 단위로 묶은 것(스펙 §4.1). `rel = contrib − 출전마 contrib 평균`(로짓 단위)이 강약 판정 기준이고 `dir`는 거기서 나온다. `value`·`text`는 보여주기용.
 - `ref.gate_test`는 **모델 밖 참고 정보**(주행심사, `gate_tests` 조회) — 묶음에 섞이지 않는다.
 - 21항목 `item_scores`와는 별개 경로(둘 다 같이 저장).
+- ⚠️ 결과 도착 후 `scripts/backfill_predictions.ts` 또는 dailySync 보충 예측으로 재생성된 행은 `body_weight` 묶음 기여에 경주 당일 마체중이 섞일 수 있어 엄밀한 "경주 전 기준"이 아니다.
 - 스펙: [docs/superpowers/specs/2026-12-05-race-reasons-ai-comment-design.md](superpowers/specs/2026-12-05-race-reasons-ai-comment-design.md)
 
 #### `training_logs` — 훈련 기록

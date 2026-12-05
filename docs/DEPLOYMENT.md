@@ -52,6 +52,8 @@ KRA Analyzer 프론트엔드를 **Vercel** 에 배포하고, **GitHub Actions** 
 | `COMMENT_MODEL` | Claude 모델 id. 없으면 기본 `claude-sonnet-5-5` | 선택 |
 | `SYNC_SECRET` | 암구호(`/api/sync`용으로 이미 등록됨 — 그대로 공용) | 이미 있음 |
 
+- 비용 상한은 경주당 60초 레이트리밋 + `max_tokens`뿐이다. 월 예산 강제는 없다(`ANTHROPIC_*_LIMIT` 환경변수는 쓰이지 않음).
+
 하나라도 빠지면 `/api/comment`가 500을 돌려줍니다. 배포 후 확인: 머지 뒤 다음 수요일 출마표 sync가 끝나면 SQL Editor에서
 `select reasons is not null, count(*) from predictions where race_date >= <다음 금요일> group by 1` → 이유가 채워졌는지 보고, AI 예측 화면에서 칩 확인 → 한 경주에서 [AI 코멘트 만들기].
 
