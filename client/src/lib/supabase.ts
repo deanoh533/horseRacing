@@ -168,7 +168,7 @@ export interface GroupReason {
   contrib: number;
   rel: number;
   dir: 'up' | 'down' | 'flat';
-  value: number | null;
+  value: number | number[] | string | null;
   missing: boolean;
   field_rank: number | null;
   field_n: number | null;

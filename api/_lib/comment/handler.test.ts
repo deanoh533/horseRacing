@@ -15,7 +15,7 @@ const PRED = [
 ];
 const RACE = [{ rc_name: 'x', rc_dist: 1200, track_type: '모래', age_cond: null, prize_cond: null, track: '불량', weather: '비' }];
 
-interface Opts { preds?: unknown[]; latest?: unknown[]; claudeStatus?: number; claudeThrow?: boolean }
+interface Opts { preds?: unknown[]; latest?: unknown[]; claudeStatus?: number; claudeThrow?: boolean; stopReason?: string }
 function setup(o: Opts = {}) {
   const calls: { url: string; method: string; body: string | null; headers: Record<string, string> }[] = [];
   const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -32,7 +32,7 @@ function setup(o: Opts = {}) {
     if (url.startsWith('https://api.anthropic.com/v1/messages')) {
       if (o.claudeThrow) throw new Error('network');
       if ((o.claudeStatus ?? 200) !== 200) return j({ error: 'x' }, o.claudeStatus);
-      return j({ content: [{ type: 'text', text: '코멘트 본문' }], usage: { input_tokens: 10, output_tokens: 5 } });
+      return j({ content: [{ type: 'text', text: '코멘트 본문' }], stop_reason: o.stopReason ?? 'end_turn', usage: { input_tokens: 10, output_tokens: 5 } });
     }
     return j({}, 404);
   }) as typeof fetch;
@@ -50,6 +50,23 @@ function req(key = 's', body: unknown = { race_date: 20261206, meet: 1, rc_no: 3
     body: method === 'POST' ? JSON.stringify(body) : undefined,
   });
 }
+
+describe('handleComment stop_reason', () => {
+  it('max_tokens 잘림이면 502·저장 안 함', async () => {
+    const { deps, calls } = setup({ stopReason: 'max_tokens' });
+    const res = await handleComment(req(), deps);
+    expect(res.status).toBe(502);
+    expect(((await res.json()) as { error: string }).error).toBe('코멘트가 길어 잘렸어요. 다시 시도해 주세요');
+    expect(calls.some((c) => c.url.includes('race_comments') && c.method === 'POST')).toBe(false);
+  });
+  it('refusal이면 502·저장 안 함', async () => {
+    const { deps, calls } = setup({ stopReason: 'refusal' });
+    const res = await handleComment(req(), deps);
+    expect(res.status).toBe(502);
+    expect(((await res.json()) as { error: string }).error).toBe('모델이 코멘트 작성을 거절했어요');
+    expect(calls.some((c) => c.url.includes('race_comments') && c.method === 'POST')).toBe(false);
+  });
+});
 
 describe('handleComment', () => {
   it('중복 예측 행은 최신 1행만 Claude 입력·insert에 쓴다', async () => {
@@ -142,7 +159,9 @@ describe('handleComment', () => {
     await handleComment(req(), deps);
     const body = JSON.parse(calls.find((x) => x.url.includes('anthropic'))!.body!);
     const content: string = body.messages[0].content;
-    expect(body.max_tokens).toBe(1500);
+    expect(body.max_tokens).toBe(4000);
+    expect(body.output_config).toEqual({ effort: 'low' });
+    expect(body.thinking).toBeUndefined();
     const parsed = JSON.parse(content);
     expect(Object.keys(parsed.race)).not.toContain('track');
     expect(Object.keys(parsed.race)).not.toContain('weather');

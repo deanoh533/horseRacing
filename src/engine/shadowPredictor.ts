@@ -33,5 +33,5 @@ export async function predictShadows(
   const rows = await gatherRaceInputs(sb, rcDate, meet, rcNo, gatherOpts);
   if (rows.length === 0) return [];
 
-  return versions.flatMap((v) => toShadowRows(scoreRaceRows(rows, v, rcDate, meet, rcNo), v.id as number));
+  return versions.flatMap((v) => toShadowRows(scoreRaceRows(rows, v, rcDate, meet, rcNo, { withReasons: false }), v.id as number));
 }

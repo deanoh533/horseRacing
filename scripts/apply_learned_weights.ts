@@ -1,4 +1,8 @@
 /**
+ * ⚠️⚠️ 레거시 rho 도구 — 라이브 predictions에 실행 금지.
+ * `applyWeightsToPredictions`(src/engine/weightLearner.ts)가 경주별 delete→insert 라서
+ * `reasons`(와 model_version·p_win·p_top3)가 전부 사라진다.
+ *
  * 학습된 가중치를 DB에 실제 적용
  * 1. 전체 데이터로 Spearman 학습 → 적정 가중치 산출
  * 2. 점진 수렴 (현재 + 적정) / 2

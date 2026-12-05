@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import * as buildReasonsMod from './reasons/buildReasons.js';
 import { attachCalibratedProbs, scoreRaceRows, computePace, LINEAR_MODEL_TYPES, pickJockeyCareer, type RaceInputRow } from './scorePredictor.js';
 import { toShadowRows } from './shadowPredictor.js';
 import { REASON_GROUPS } from './reasons/reasonGroups.js';
@@ -113,6 +114,22 @@ describe('scoreRaceRows reasons', () => {
   it('rho-legacy면 reasons null', () => {
     const v: ActiveModelVersion = { id: null, label: 'x', model_type: 'rho-legacy', weights: {}, artifact: null };
     expect(scoreRaceRows(rows, v, 20261205, 1, 1).every((p) => p.reasons === null)).toBe(true);
+  });
+  it('withReasons:false면 reasons null', () => {
+    const v: ActiveModelVersion = { id: 1, label: 't', model_type: 'logistic', weights: {}, artifact: art };
+    expect(scoreRaceRows(rows, v, 20261205, 1, 1, { withReasons: false }).every((p) => p.reasons === null)).toBe(true);
+  });
+  it('buildRaceReasons가 던져도 행은 반환되고 reasons null(경고 1회)', () => {
+    const spy = vi.spyOn(buildReasonsMod, 'buildRaceReasons').mockImplementation(() => { throw new Error('boom'); });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const v: ActiveModelVersion = { id: 1, label: 't', model_type: 'logistic', weights: {}, artifact: art };
+      const out = scoreRaceRows(rows, v, 20261205, 1, 1);
+      expect(out).toHaveLength(2);
+      expect(out.every((p) => p.reasons === null && p.predicted_rank >= 1)).toBe(true);
+      scoreRaceRows(rows, v, 20261205, 1, 1);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally { spy.mockRestore(); warn.mockRestore(); }
   });
   it('computePace: 앞선 말 3두 HOT·front_count 3', () => {
     const m = new Map<string, { avg: number | null; std: number | null }>([

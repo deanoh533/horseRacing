@@ -364,6 +364,8 @@ export function pickJockeyCareer(
   return new Map([...best].map(([k, r]) => [k, { win_rate_t: r.win_rate_t, qu_rate_t: r.qu_rate_t }]));
 }
 
+let reasonsWarned = false;
+
 /** 선형 채점 경로(logisticScorer)를 타는 모델 유형. */
 export const LINEAR_MODEL_TYPES: ReadonlySet<string> = new Set(['logistic', 'pl-top3']);
 
@@ -373,6 +375,7 @@ export const LINEAR_MODEL_TYPES: ReadonlySet<string> = new Set(['logistic', 'pl-
  */
 export function scoreRaceRows(
   rows: RaceInputRow[], version: ActiveModelVersion, rcDate: number, meet: number, rcNo: number,
+  opts?: { withReasons?: boolean },
 ): PredictionRow[] {
   const scoreOne = LINEAR_MODEL_TYPES.has(version.model_type) && version.artifact
     ? (input: ScoreEngineInput) => scoreLogistic(version.artifact!, input)
@@ -395,7 +398,8 @@ export function scoreRaceRows(
 
   // 이유(reasons): 선형 모델일 때만. 순수 — rows의 gateTest/pace만 쓴다.
   let reasons: (PredictionReasons | null)[] = results.map(() => null);
-  if (LINEAR_MODEL_TYPES.has(version.model_type) && artifact) {
+  if ((opts?.withReasons ?? true) && LINEAR_MODEL_TYPES.has(version.model_type) && artifact) {
+    try {
     const first = rows[0];
     const race: RacePace = first?.pace ?? { pace_type: first?.input.paceType ?? 'NORMAL', front_count: null };
     reasons = buildRaceReasons(
@@ -403,6 +407,11 @@ export function scoreRaceRows(
       results.map((r) => ({ features: buildFeatures(r.row.input), input: r.row.input, gateTest: r.row.gateTest ?? null })),
       race,
     );
+    } catch (e) {
+      // 이유 계산 실패가 예측 저장을 막으면 안 된다 — 프로세스당 1회만 경고하고 reasons=null.
+      if (!reasonsWarned) { reasonsWarned = true; console.warn('[reasons] buildRaceReasons 실패 — reasons null로 진행:', e); }
+      reasons = results.map(() => null);
+    }
   }
 
   return results.map((r, i) => ({

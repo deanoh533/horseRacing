@@ -90,10 +90,14 @@ export async function handleComment(req: Request, deps: CommentDeps): Promise<Re
         'anthropic-version': '2023-06-01',
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ model, max_tokens: 1500, system, messages: [{ role: 'user', content: user }] }),
+      // Sonnet 5.5는 thinking 생략 시 adaptive(high)로 돌아 생각 토큰이 max_tokens를 먹는다 → effort low.
+      // (thinking:{type:'disabled'}는 이 모델에서 400)
+      body: JSON.stringify({ model, max_tokens: 4000, output_config: { effort: 'low' }, system, messages: [{ role: 'user', content: user }] }),
     });
     if (!res.ok) return json({ error: `Claude 응답 ${res.status}` }, 502);
-    const data = (await res.json()) as { content?: { type: string; text?: string }[]; usage?: unknown };
+    const data = (await res.json()) as { content?: { type: string; text?: string }[]; usage?: unknown; stop_reason?: string };
+    if (data.stop_reason === 'max_tokens') return json({ error: '코멘트가 길어 잘렸어요. 다시 시도해 주세요' }, 502);
+    if (data.stop_reason === 'refusal') return json({ error: '모델이 코멘트 작성을 거절했어요' }, 502);
     text = (data.content ?? []).filter((c) => c.type === 'text').map((c) => c.text ?? '').join('').trim();
     usage = data.usage ?? null;
     if (!text) return json({ error: 'Claude가 빈 응답을 보냈어요' }, 502);
