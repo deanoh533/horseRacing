@@ -7,10 +7,14 @@ const feats = (o: Record<string, number>) => new Map(Object.entries(o));
 const E = {} as ScoreEngineInput;
 
 describe('formatGroup', () => {
-  it('speed: 값과 sortKey', () => {
-    const r = formatGroup('speed', feats({ speed_ability_raw: 85.2 }), E);
-    expect(r).toMatchObject({ missing: false, sortKey: 85.2 });
-    expect(r.text).toContain('85.2');
+  it('speed: 우승마 평균 대비 % 문구, 값·sortKey는 원값', () => {
+    const r = formatGroup('speed', feats({ speed_ability_raw: 0.9942 }), E);
+    expect(r).toMatchObject({ missing: false, sortKey: 0.9942, value: 0.9942 });
+    expect(r.text).toBe('최근 5전 우승마 평균보다 0.6% 느림');
+  });
+  it('speed: 1보다 크면 빠름, 거의 같으면 비슷', () => {
+    expect(formatGroup('speed', feats({ speed_ability_raw: 1.012 }), E).text).toBe('최근 5전 우승마 평균보다 1.2% 빠름');
+    expect(formatGroup('speed', feats({ speed_ability_raw: 1.0003 }), E).text).toBe('최근 5전 우승마 평균과 비슷');
   });
   it('speed: __missing=1이면 결측', () => {
     const r = formatGroup('speed', feats({ speed_ability_raw: 0, speed_ability_raw__missing: 1 }), E);

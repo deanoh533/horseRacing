@@ -43,9 +43,12 @@ export function buildRaceReasons(model: LinearModel, horses: ReasonHorseInput[],
 
   // 묶음별 평균·순위
   const mean = {} as Record<ReasonGroupId, number>;
+  const meanHave = {} as Record<ReasonGroupId, number>; // 기록 있는 말끼리 평균
   const rank = {} as Record<ReasonGroupId, { rank: (number | null)[]; n: number }>;
   for (const id of ids) {
     mean[id] = n === 0 ? 0 : contribs.reduce((a, c) => a + c[id], 0) / n;
+    const have = contribs.filter((_, i) => !fmts[i]![id].missing);
+    meanHave[id] = have.length === 0 ? mean[id] : have.reduce((a, c) => a + c[id], 0) / have.length;
     const better = GROUP_BETTER[id];
     const keys = fmts.map((f) => (better === null ? null : f[id].sortKey));
     const valid = keys.filter((k): k is number => k !== null);
@@ -62,8 +65,10 @@ export function buildRaceReasons(model: LinearModel, horses: ReasonHorseInput[],
   return horses.map((h, i) => {
     const groups = {} as Record<ReasonGroupId, GroupReason>;
     for (const id of ids) {
-      const rel = contribs[i]![id] - mean[id];
       const f = fmts[i]![id];
+      // 기록 있는 말은 기록 있는 말끼리 비교한다. 기록 없는 말을 모델이 크게 깎아 전체 평균이 내려가면
+      // "7두 중 6위인데 강점"처럼 순위와 반대로 보이기 때문(2026-12-05 사용자 결정). 기록 없는 말은 전체와 비교.
+      const rel = contribs[i]![id] - (f.missing ? mean[id] : meanHave[id]);
       const r = rank[id].rank[i] ?? null;
       const fieldN = r === null ? null : rank[id].n;
       groups[id] = {

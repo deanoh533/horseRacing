@@ -77,7 +77,10 @@ export function formatGroup(id: ReasonGroupId, feats: Feats, input: ScoreEngineI
     case 'speed': {
       const v = get(feats, 'speed_ability_raw');
       if (v === null) return miss('속도능력지수 기록 없음(첫 출전 등)');
-      return ok(v, `속도능력지수 ${v.toFixed(1)}`, v);
+      // 지수 = 기준 우승기록 ÷ 내 기록(최근 5전 평균). 0.97~1.0대라 소수로는 구분이 안 돼 % 차이로 보여준다
+      const pct = Math.round((v - 1) * 1000) / 10;
+      const desc = pct === 0 ? '과 비슷' : `보다 ${Math.abs(pct).toFixed(1)}% ${pct > 0 ? '빠름' : '느림'}`;
+      return ok(v, `최근 5전 우승마 평균${desc}`, v);
     }
     case 'rating': {
       const v = get(feats, 'rating_abs');

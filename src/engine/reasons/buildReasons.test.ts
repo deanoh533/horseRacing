@@ -35,6 +35,13 @@ describe('buildRaceReasons', () => {
     for (const [n, c] of byFeature) if (featureToReasonGroup(n) === 'excluded') excluded += c;
     expect(groupSum + excluded + model.intercept).toBeCloseTo(total, 9);
   });
+  it('기록 있는 말은 기록 있는 말끼리 비교: 기록 없는 말이 섞여도 하위 순위는 down', () => {
+    // 속도 90·85·80 + 기록 없는 말 2두. 기록 없는 말은 모델이 크게 깎아 전체 평균이 내려간다
+    const rs = buildRaceReasons(model, [horse(90), horse(85), horse(80), horse(null), horse(null)], race);
+    expect(rs.map((r) => r.groups.speed.dir)).toEqual(['up', 'flat', 'down', 'down', 'down']);
+    // 기록 있는 3두의 rel 합은 0
+    expect(rs.slice(0, 3).reduce((a, r) => a + r.groups.speed.rel, 0)).toBeCloseTo(0, 9);
+  });
   it('rel의 출전마 합은 0 (묶음마다)', () => {
     const rs = buildRaceReasons(model, [horse(90, 60), horse(70, 40), horse(80, 55)], race);
     for (const { id } of REASON_GROUPS) {
