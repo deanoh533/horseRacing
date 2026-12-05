@@ -12,12 +12,12 @@ import { ITEM_NAMES } from '../types/index.js';
 /** 계수·표준화 구조를 가진 선형 모델(로지스틱·Plackett-Luce 공통). */
 export type LinearModel = Pick<LogisticModel, 'features' | 'means' | 'stds' | 'coef' | 'intercept'>;
 
-/** 피처 기여도(βᵢ·zᵢ)를 항목별 합산 + 총 logit. 스키마=model.features. */
-export function itemContributions(
+/** 피처별 기여도(βᵢ·zᵢ) + 총 logit. 스키마=model.features. */
+export function featureContributions(
   model: LinearModel, features: { name: string; value: number }[],
-): { total: number; byItem: Record<string, number> } {
+): { total: number; byFeature: Map<string, number> } {
   const valByName = new Map(features.map((f) => [f.name, f.value]));
-  const byItem: Record<string, number> = {};
+  const byFeature = new Map<string, number>();
   let total = model.intercept;
   model.features.forEach((name, j) => {
     // toVector 패리티: 입력에 없는 피처는 raw=0 (학습/오프라인과 동일 처리). skip 금지.
@@ -25,9 +25,21 @@ export function itemContributions(
     const z = (raw - model.means[j]!) / model.stds[j]!;
     const contrib = (model.coef[name] ?? 0) * z;
     total += contrib;
+    byFeature.set(name, contrib);
+  });
+  return { total, byFeature };
+}
+
+/** 피처 기여도(βᵢ·zᵢ)를 항목별 합산 + 총 logit. 스키마=model.features. */
+export function itemContributions(
+  model: LinearModel, features: { name: string; value: number }[],
+): { total: number; byItem: Record<string, number> } {
+  const { total, byFeature } = featureContributions(model, features);
+  const byItem: Record<string, number> = {};
+  for (const [name, contrib] of byFeature) {
     const item = featureToItem(name);
     byItem[item] = (byItem[item] ?? 0) + contrib;
-  });
+  }
   return { total, byItem };
 }
 
