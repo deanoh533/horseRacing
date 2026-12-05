@@ -132,7 +132,9 @@ predictions UPDATE (actual_ord = 3)
 > backfill(`skipPredictions` 무관하게 별도 스크립트)을 돌려야만 점수가 바뀐다. → §8 참고.
 
 > **Q. 사전 모드에서 ⑰을 당일 win_odds로 바꿀 수 있나?**
-> A. 기술적으로 가능하지만 출마표 발표 직후엔 win_odds가 없음. 경주 직전 1~2시간에만 들어오므로, 일관성을 위해 **과거 popularity 기반**으로 통일했음.
+> A. 불가능하다. `race_entries.win_odds`는 **결과 변환(`toRaceEntryResultRow`)에서만** 채워지고 출마표엔 필드가 없다.
+> 공공 API의 배당도 발주 직후에야 처음 나타난다(O-005 실측, 2026-10-02). 그래서 ⑰은 **과거 popularity 기반**이다.
+> (예전엔 "경주 직전 1~2시간에 들어온다"고 적혀 있었으나 실측된 적 없는 서술이었다 — 2026-12-05 정정, TODO W-007.)
 
 ---
 
