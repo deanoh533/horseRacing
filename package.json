@@ -34,6 +34,7 @@
     "probe:sync-runs": "tsx scripts/probe_sync_runs.ts",
     "probe:meets": "tsx scripts/probe_meet_codes.ts",
     "probe:picks": "tsx scripts/probe_selective_picks.ts",
+    "probe:picks-fav": "tsx scripts/probe_picks_favorite.ts",
     "probe:picks:roi": "tsx scripts/probe_picks_roi.ts",
     "probe:picks:oos": "tsx scripts/probe_picks_oos.ts",
     "probe:picks:box": "tsx scripts/probe_picks_box_roi.ts",
