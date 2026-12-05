@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { attachCalibratedProbs, scoreRaceRows, LINEAR_MODEL_TYPES, pickJockeyCareer, type RaceInputRow } from './scorePredictor.js';
+import { attachCalibratedProbs, scoreRaceRows, computePace, LINEAR_MODEL_TYPES, pickJockeyCareer, type RaceInputRow } from './scorePredictor.js';
+import { toShadowRows } from './shadowPredictor.js';
+import { REASON_GROUPS } from './reasons/reasonGroups.js';
 import type { CalibratedArtifact } from './eval/calibratedProbs.js';
 import type { ActiveModelVersion } from './modelVersion.js';
 
@@ -87,5 +89,43 @@ describe('pickJockeyCareer', () => {
 
   it('행이 없는 기수는 맵에 없다', () => {
     expect(pickJockeyCareer([row('A', 1, 30)], 1).has('Z')).toBe(false);
+  });
+});
+
+describe('scoreRaceRows reasons', () => {
+  const rows: RaceInputRow[] = [
+    { hr_name: 'A', pthr_no: 1, ord: null, input: {} as never },
+    { hr_name: 'B', pthr_no: 2, ord: null, input: { paceType: 'HOT' } as never, gateTest: { test_date: 20261120, meet: 1, rank: 1, field_n: 8, time_sec: 60, reason: null, verdict: '합격' } },
+  ];
+  const art = { type: 'logistic' as const, features: ['speed_ability_raw'], means: [0], stds: [1], coef: { speed_ability_raw: 0.5 }, intercept: 0 };
+  it('선형 모델이면 모든 행에 reasons(v=1, 23묶음)', () => {
+    const v: ActiveModelVersion = { id: 1, label: 't', model_type: 'logistic', weights: {}, artifact: art };
+    const out = scoreRaceRows(rows, v, 20261205, 1, 1);
+    expect(REASON_GROUPS).toHaveLength(23);
+    for (const p of out) {
+      expect(p.reasons?.v).toBe(1);
+      expect(Object.keys(p.reasons!.groups)).toHaveLength(23);
+    }
+    expect(out[0]!.reasons!.ref.gate_test).toBeNull();
+    expect(out[1]!.reasons!.ref.gate_test?.test_date).toBe(20261120);
+    expect(out[0]!.reasons!.race).toEqual({ pace_type: 'NORMAL', front_count: null });
+  });
+  it('rho-legacy면 reasons null', () => {
+    const v: ActiveModelVersion = { id: null, label: 'x', model_type: 'rho-legacy', weights: {}, artifact: null };
+    expect(scoreRaceRows(rows, v, 20261205, 1, 1).every((p) => p.reasons === null)).toBe(true);
+  });
+  it('computePace: 앞선 말 3두 HOT·front_count 3', () => {
+    const m = new Map<string, { avg: number | null; std: number | null }>([
+      ['a', { avg: 0.1, std: 0.1 }], ['b', { avg: 0.2, std: 0.1 }], ['c', { avg: 0.3, std: 0.2 }],
+      ['d', { avg: 0.2, std: 0.5 }], ['e', { avg: 0.8, std: 0.1 }], ['f', { avg: null, std: null }],
+    ]);
+    expect(computePace(m)).toEqual({ pace_type: 'HOT', front_count: 3 });
+    expect(computePace(new Map([['a', { avg: 0.1, std: 0.1 }]])).pace_type).toBe('SLOW');
+  });
+  it('섀도 예측 행에는 reasons 키가 없다', () => {
+    const v: ActiveModelVersion = { id: 5, label: 't', model_type: 'logistic', weights: {}, artifact: art };
+    const preds = scoreRaceRows(rows, v, 20261205, 1, 1);
+    expect(preds[0]!.reasons).not.toBeNull();
+    for (const s of toShadowRows(preds, 5)) expect(Object.keys(s)).not.toContain('reasons');
   });
 });

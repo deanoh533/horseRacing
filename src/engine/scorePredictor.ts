@@ -19,6 +19,9 @@ import { horseShapeStats, raceShapeSignals } from './features/shapeSignals.js';
 import { shapeParMapAsOf } from './shapePar.js';
 import { paceParMapAsOf, type PaceParMap } from './pacePar.js';
 import { YEONGNAM_MEETS, type MeetCode } from '../types/index.js';
+import { buildRaceReasons } from './reasons/buildReasons.js';
+import { fetchGateTestRefs } from './reasons/gateTestRef.js';
+import type { GateTestRef, PredictionReasons, RacePace } from './reasons/types.js';
 
 interface EntryRow {
   race_date: number;
@@ -57,6 +60,7 @@ export interface PredictionRow {
   model_version: number | null;   // 이 예측을 만든 활성 버전 도장
   p_win: number | null;     // 보정 우승확률 (calibration 없으면 null)
   p_top3: number | null;    // 보정 연승확률(3착내)
+  reasons: PredictionReasons | null; // 묶음별 이유(선형 모델만). 섀도·rho-legacy는 null
 }
 
 export interface RaceInputRow {
@@ -64,8 +68,11 @@ export interface RaceInputRow {
   pthr_no: number;
   ord: number | null;
   input: ScoreEngineInput;
+  gateTest?: GateTestRef | null; // 주행심사 참고(모델 밖)
+  pace?: RacePace;               // 경주 페이스(경주 단위 동일값)
 }
 
+let warnedNoGateTest = false; // gate_tests 조회 실패 경고 1회만
 let warnedNoTraining = false; // training_logs 조회 실패 경고 1회만
 let warnedNoPacePar = false; // pacePar 조회 실패 경고 1회만
 
@@ -176,7 +183,8 @@ export async function gatherRaceInputs(
     const s = asOfMap.get(e.hr_name);
     styleMap.set(e.hr_name, { avg: s?.avgPositionRatio ?? null, std: s?.stddevPositionRatio ?? null });
   }
-  const paceType = computePaceType(styleMap);
+  const pace = computePace(styleMap);
+  const paceType = pace.pace_type;
 
   // ── 말별 쿼리 배치화 (경주당 ~150 라운드트립 → ~7). buildEngineInput은 이 맵만 읽음(쿼리 0). ──
   const hrNamesU = [...new Set(entryList.map((e) => e.hr_name))];
@@ -260,6 +268,21 @@ export async function gatherRaceInputs(
     }
   }
 
+  // (H) 주행심사 참고 — 모델 밖 정보. 실패해도 예측은 계속(빈 맵).
+  let gateTestRefs = new Map<string, GateTestRef>();
+  try {
+    gateTestRefs = await fetchGateTestRefs(
+      sb,
+      entryList.map((e) => ({ hr_no: e.hr_no, prevRaceDate: histByHorse.get(e.hr_name)?.[0]?.race_date ?? null })),
+      rcDate,
+    );
+  } catch (e) {
+    if (!warnedNoGateTest) {
+      console.warn('⚠️ gate_tests 조회 실패 — 주행심사 참고 생략하고 진행:', (e as Error).message.slice(0, 80));
+      warnedNoGateTest = true;
+    }
+  }
+
   const batch: RaceBatch = { histByHorse, histRaceBudams, pedigreeMap, jockeyCareerMap, trainer60Map, racePrizeCondMap, trainingByHorse };
 
   // 경주 전개(shape) 사전패스: 전 출주마 as-of 전개 통계 → 예측 선두/격차/달성확률 (스펙 2026-07-08)
@@ -299,7 +322,11 @@ export async function gatherRaceInputs(
       // 이미 race_entries에 채워져 있을 수 있으므로 스크럽되지 않음.
       // 금요일 보충 예측 시 사전 모드를 완전히 보장하려면 race_entries 조회 단계에서
       // forcePrecompetition일 때 결과 필드도 제외해야 함 (향후 개선).
-      return { hr_name: e.hr_name, pthr_no: e.pthr_no, ord: forcePrecompetition ? null : e.ord, input };
+      return {
+        hr_name: e.hr_name, pthr_no: e.pthr_no, ord: forcePrecompetition ? null : e.ord, input,
+        gateTest: (e.hr_no ? gateTestRefs.get(e.hr_no) : undefined) ?? null,
+        pace,
+      };
     })
   );
 
@@ -366,6 +393,18 @@ export function scoreRaceRows(
   const rankMap = new Map<number, number>();
   sorted.forEach((r, idx) => rankMap.set(r.row.pthr_no, idx + 1));
 
+  // 이유(reasons): 선형 모델일 때만. 순수 — rows의 gateTest/pace만 쓴다.
+  let reasons: (PredictionReasons | null)[] = results.map(() => null);
+  if (LINEAR_MODEL_TYPES.has(version.model_type) && artifact) {
+    const first = rows[0];
+    const race: RacePace = first?.pace ?? { pace_type: first?.input.paceType ?? 'NORMAL', front_count: null };
+    reasons = buildRaceReasons(
+      artifact,
+      results.map((r) => ({ features: buildFeatures(r.row.input), input: r.row.input, gateTest: r.row.gateTest ?? null })),
+      race,
+    );
+  }
+
   return results.map((r, i) => ({
     race_date: rcDate,
     meet,
@@ -378,6 +417,7 @@ export function scoreRaceRows(
     model_version: version.id,
     p_win: probRows[i]!.p_win,
     p_top3: probRows[i]!.p_top3,
+    reasons: reasons[i] ?? null,
   }));
 }
 
@@ -638,18 +678,17 @@ function dateToRcDate(d: Date): number {
   return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
 }
 
-function computePaceType(
+export function computePace(
   styleMap: Map<string, { avg: number | null; std: number | null }>
-): 'HOT' | 'NORMAL' | 'SLOW' {
+): RacePace {
   let frontCount = 0;
   for (const { avg, std } of styleMap.values()) {
     if (avg == null) continue;
     const isFree = std != null && std >= 0.35;
     if (!isFree && avg <= 0.35) frontCount++;
   }
-  if (frontCount >= 3) return 'HOT';
-  if (frontCount <= 1) return 'SLOW';
-  return 'NORMAL';
+  const pace_type = frontCount >= 3 ? 'HOT' : frontCount <= 1 ? 'SLOW' : 'NORMAL';
+  return { pace_type, front_count: frontCount };
 }
 
 function dateMinusDays(dateNum: number, days: number): number {
