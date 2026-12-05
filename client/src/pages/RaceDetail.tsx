@@ -1,11 +1,13 @@
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useState, useMemo } from 'react';
-import { ChevronLeft, ChevronDown, Sparkles, Bot, Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronDown, Sparkles, Loader2 } from 'lucide-react';
 import { useHorsesByRace, usePredictionsByRace } from '../lib/queries';
 import { RaceInfoBlock } from '../components/RaceInfoBlock';
 import { fmtScore } from '../lib/sectional';
 import { supabase, type RaceEntry, type Race, type Prediction, formatActualOrd, isCancelled } from '../lib/supabase';
 import { useQuery } from '@tanstack/react-query';
+import { AiSummaryBox } from '../components/AiSummaryBox';
+import { ReasonChips } from '../components/ReasonChips';
 import { WinningCombos } from '../components/WinningCombos';
 
 function useRaceMeta(rcDate: number, meet: number, rcNo: number) {
@@ -84,16 +86,13 @@ export function RaceDetail() {
         horses={horses}
       />
 
-      {/* AI 요약 (placeholder - Phase 2) */}
-      <div className="bg-[var(--color-bg-surface)] rounded-xl p-4 border border-[var(--color-bg-elevated)] flex items-start gap-3">
-        <Bot className="w-5 h-5 text-[var(--color-accent-pink)] flex-shrink-0 mt-0.5" />
-        <div className="text-sm">
-          <span className="text-[var(--color-accent-pink)] font-semibold">AI 요약:</span>{' '}
-          <span className="text-[var(--color-text-disabled)]">
-            (Claude API 연동 후 표시 예정)
-          </span>
-        </div>
-      </div>
+      {/* AI 요약 */}
+      <AiSummaryBox
+        rcDate={rcDate}
+        meet={meet}
+        rcNo={rcNo}
+        hasReasons={(predictions ?? []).some((p) => p.reasons)}
+      />
 
       {/* 로딩 / 에러 */}
       {isLoading && (
@@ -255,6 +254,8 @@ function HorseCard({ horse, prediction, meet, date, rcNo }: HorseCardProps) {
           )}
         </div>
       </div>
+
+      <ReasonChips reasons={prediction?.reasons} />
 
       {/* 데이터 카테고리 */}
       {showDetail && (

@@ -159,6 +159,54 @@ export interface Prediction {
   actual_ord: number | null;
   p_win: number | null;
   p_top3: number | null;
+  /** 말별 이유 묶음(경주 전 기준). 없으면 null/undefined. */
+  reasons?: PredictionReasons | null;
+}
+
+/** predictions.reasons — 서버 src/engine/reasons/types.ts 와 같은 모양(ReasonGroupId는 string). */
+export interface GroupReason {
+  contrib: number;
+  rel: number;
+  dir: 'up' | 'down' | 'flat';
+  value: number | null;
+  missing: boolean;
+  field_rank: number | null;
+  field_n: number | null;
+  text: string;
+}
+
+export interface GateTestRef {
+  test_date: number;
+  meet: number;
+  rank: number | null;
+  field_n: number | null;
+  time_sec: number | null;
+  reason: string | null;
+  verdict: string;
+}
+
+export interface RacePace {
+  pace_type: string | null;
+  front_count: number | null;
+}
+
+export interface PredictionReasons {
+  v: 1;
+  groups: Record<string, GroupReason>;
+  ref: { gate_test: GateTestRef | null };
+  race: RacePace;
+}
+
+export interface RaceComment {
+  id: number;
+  race_date: number;
+  meet: number;
+  rc_no: number;
+  kind: 'pre' | 'post';
+  body: string;
+  model: string;
+  prompt_version: string;
+  created_at: string;
 }
 
 /**

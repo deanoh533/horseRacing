@@ -1,7 +1,7 @@
 /**
  * React Query 훅 - Supabase 데이터 페칭
  */
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   supabase,
   getTodayRaceDate,
@@ -16,6 +16,7 @@ import {
   type Horse,
   type GradeDistStat,
   type ComboDividend,
+  type RaceComment,
 } from './supabase';
 import { pickConfig } from './selectivePicks';
 import { meetGroup, jockeyStatsMeet } from './meets';
@@ -247,7 +248,8 @@ export function useWeeklyPicks(anchorDate: number = getTodayRaceDate()) {
     queryFn: async (): Promise<Prediction[]> => {
       const { data, error } = await supabase
         .from('predictions')
-        .select('*')
+        // reasons(말당 수 KB)는 주간 목록에 불필요 — egress 방어로 제외
+        .select('race_date, meet, rc_no, hr_name, total_score, predicted_rank, item_scores, actual_ord, p_win, p_top3')
         .gte('race_date', from)
         .lte('race_date', to)
         .not('p_top3', 'is', null)
@@ -1446,5 +1448,58 @@ export function useLabData(from: number, to: number) {
     },
     enabled: !!from && !!to,
     staleTime: 10 * 60 * 1000,
+  });
+}
+
+// ============================================
+// AI 코멘트 (race_comments)
+// ============================================
+
+export function useRaceComment(rcDate: number, meet: number, rcNo: number) {
+  return useQuery({
+    queryKey: ['race-comment', rcDate, meet, rcNo],
+    queryFn: async (): Promise<RaceComment | null> => {
+      const { data, error } = await supabase
+        .from('race_comments')
+        .select('id, race_date, meet, rc_no, kind, body, model, prompt_version, created_at')
+        .eq('race_date', rcDate)
+        .eq('meet', meet)
+        .eq('rc_no', rcNo)
+        .eq('kind', 'pre')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return (data as RaceComment | null) ?? null;
+    },
+    enabled: !!rcDate && !!meet && !!rcNo,
+    staleTime: 10 * 60 * 1000,
+  });
+}
+
+export function useCreateRaceComment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (key: { race_date: number; meet: number; rc_no: number }): Promise<RaceComment> => {
+      const res = await fetch('/api/comment', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-sync-key': localStorage.getItem('kra_sync_key') ?? '',
+        },
+        body: JSON.stringify(key),
+      });
+      const json = await res.json().catch(() => ({}) as Record<string, unknown>);
+      if (!res.ok) {
+        if (res.status === 401) throw new Error('암구호가 맞지 않아요(설정탭 확인)');
+        if (res.status === 429) throw new Error('방금 만들었어요. 잠시 후 다시 시도해 주세요');
+        if (res.status === 409 && typeof json.error === 'string') throw new Error(json.error);
+        throw new Error(`코멘트 생성 실패 (${res.status})`);
+      }
+      return json.comment as RaceComment;
+    },
+    onSuccess: (_c, key) => {
+      qc.invalidateQueries({ queryKey: ['race-comment', key.race_date, key.meet, key.rc_no] });
+    },
   });
 }
