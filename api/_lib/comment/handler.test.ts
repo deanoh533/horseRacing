@@ -52,6 +52,19 @@ function req(key = 's', body: unknown = { race_date: 20261206, meet: 1, rc_no: 3
 }
 
 describe('handleComment', () => {
+  it('중복 예측 행은 최신 1행만 Claude 입력·insert에 쓴다', async () => {
+    const old = { ...PRED[0], predicted_rank: 4, model_version: 5, created_at: '2026-12-01T00:00:00Z' };
+    const fresh = { ...PRED[0], created_at: '2026-12-03T00:00:00Z' };
+    const { deps, calls } = setup({ preds: [old, fresh, { ...PRED[1], created_at: '2026-12-03T00:00:00Z' }] });
+    expect((await handleComment(req(), deps)).status).toBe(200);
+    const c = calls.find((x) => x.url.includes('anthropic'))!;
+    const input = JSON.parse(JSON.parse(c.body!).messages[0].content);
+    expect(input.race.field_n).toBe(2);
+    expect(input.horses.map((h: { hr_name: string; predicted_rank: number }) => [h.hr_name, h.predicted_rank])).toEqual([['A', 1], ['B', 2]]);
+    const ins = calls.find((x) => x.url.includes('race_comments') && x.method === 'POST')!;
+    expect(JSON.parse(ins.body!).model_version).toBe(7);
+    expect(calls.find((x) => x.url.includes('rest/v1/predictions'))!.url).toContain('created_at');
+  });
   it('POST 아니면 405', async () => {
     const { deps } = setup();
     expect((await handleComment(req('s', null, 'GET'), deps)).status).toBe(405);
@@ -130,6 +143,10 @@ describe('handleComment', () => {
     const body = JSON.parse(calls.find((x) => x.url.includes('anthropic'))!.body!);
     const content: string = body.messages[0].content;
     expect(body.max_tokens).toBe(1500);
-    for (const k of ['actual_ord', '"ord"', 'weather', '불량']) expect(content).not.toContain(k);
+    const parsed = JSON.parse(content);
+    expect(Object.keys(parsed.race)).not.toContain('track');
+    expect(Object.keys(parsed.race)).not.toContain('weather');
+    for (const h of parsed.horses) for (const k of ['actual_ord', 'ord', 'created_at']) expect(Object.keys(h)).not.toContain(k);
+    for (const v of ['불량', '"비"']) expect(content).not.toContain(v);
   });
 });

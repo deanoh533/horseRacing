@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { parseCommentBody, buildCommentInput, type PredRow, type RaceRow } from './input';
+import { parseCommentBody, buildCommentInput, latestPerHorse, type PredRow, type RaceRow } from './input';
 import type { PredictionReasons, ReasonGroupId } from '../../../src/engine/reasons/types.js';
 
 const KEY = { race_date: 20261206, meet: 1, rc_no: 3 };
 
 function mkReasons(over: Partial<Record<ReasonGroupId, number>> = {}, gate = false): PredictionReasons {
-  const ids: ReasonGroupId[] = ['speed', 'rating', 'class_move', 'career'];
+  const ids: ReasonGroupId[] = ['speed', 'rating', 'class_move', 'career', 'track'];
   const groups = {} as PredictionReasons['groups'];
   ids.forEach((id, i) => {
     const rel = over[id] ?? i - 1;
@@ -40,10 +40,22 @@ describe('parseCommentBody', () => {
 });
 
 describe('buildCommentInput', () => {
-  it('결과 필드는 입력에 없다', () => {
-    const preds = [{ hr_name: 'A', predicted_rank: 1, p_win: 0.3, p_top3: 0.7, model_version: 7, reasons: R, actual_ord: 1, ord: 1 }];
-    const s = JSON.stringify(buildCommentInput(KEY, race, preds));
-    for (const k of ['actual_ord', '"ord"', 'track"', 'weather', '불량']) expect(s).not.toContain(k);
+  it('결과 필드는 입력에 없다 (구조 검사, track 묶음 포함해도 오탐 없음)', () => {
+    const preds = [{ hr_name: 'A', predicted_rank: 1, p_win: 0.3, p_top3: 0.7, model_version: 7, reasons: R, actual_ord: 1, ord: 1, created_at: '2026-12-01' }];
+    const out = buildCommentInput(KEY, race, preds);
+    for (const k of ['track', 'weather', 'actual_ord', 'ord', 'created_at']) expect(Object.keys(out.race)).not.toContain(k);
+    for (const h of out.horses) for (const k of ['actual_ord', 'ord', 'created_at']) expect(Object.keys(h)).not.toContain(k);
+    expect(out.horses[0].reasons!.some((r) => r.group === 'track')).toBe(true);
+    const s = JSON.stringify(out);
+    for (const v of ['불량', '"비"']) expect(s).not.toContain(v);
+  });
+  it('같은 말 중복 행은 created_at 최신 1행만', () => {
+    const mk = (rank: number, at: string): PredRow => ({ hr_name: 'A', predicted_rank: rank, p_win: 0.1, p_top3: 0.5, model_version: 7, reasons: R, created_at: at });
+    const preds = [mk(5, '2026-12-01T00:00:00Z'), mk(1, '2026-12-03T00:00:00Z'), { ...mk(2, '2026-12-02T00:00:00Z'), hr_name: 'B' }];
+    expect(latestPerHorse(preds)).toHaveLength(2);
+    const out = buildCommentInput(KEY, race, preds);
+    expect(out.race.field_n).toBe(2);
+    expect(out.horses.filter((h) => h.hr_name === 'A')).toEqual([expect.objectContaining({ predicted_rank: 1 })]);
   });
   it('일부 null 허용: reasons null인 말은 reasons:null로 포함', () => {
     const preds: PredRow[] = [

@@ -35,6 +35,7 @@ export interface PredRow {
   p_top3: number | null;
   model_version: number | null;
   reasons: PredictionReasons | null;
+  created_at?: string | null;
   [k: string]: unknown;
 }
 
@@ -67,8 +68,18 @@ function gateText(g: NonNullable<PredictionReasons['ref']['gate_test']>): string
   return parts.join(' · ');
 }
 
+/** predictions에 UNIQUE가 없어 같은 경주·말 행이 여럿일 수 있다 — 말(hr_name)당 created_at 최신 1행만 */
+export function latestPerHorse<T extends { hr_name: string; created_at?: string | null }>(preds: T[]): T[] {
+  const best = new Map<string, T>();
+  for (const p of preds) {
+    const cur = best.get(p.hr_name);
+    if (!cur || (p.created_at ?? '') > (cur.created_at ?? '')) best.set(p.hr_name, p);
+  }
+  return [...best.values()];
+}
+
 export function buildCommentInput(key: RaceKey, race: RaceRow, preds: PredRow[]): CommentInput {
-  const sorted = [...preds].sort((a, b) => a.predicted_rank - b.predicted_rank);
+  const sorted = latestPerHorse(preds).sort((a, b) => a.predicted_rank - b.predicted_rank);
   const firstWith = sorted.find((p) => p.reasons);
   const pace = firstWith?.reasons
     ? { pace_type: firstWith.reasons.race.pace_type, front_count: firstWith.reasons.race.front_count }

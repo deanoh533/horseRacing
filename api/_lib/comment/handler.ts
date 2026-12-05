@@ -2,7 +2,7 @@
  * 클릭형 AI 코멘트 핸들러. 모든 I/O는 deps로 주입(테스트는 가짜 fetch).
  * 스펙: docs/superpowers/specs/2026-12-05-race-reasons-ai-comment-design.md §5
  */
-import { buildCommentInput, parseCommentBody, type PredRow, type RaceRow, type RaceKey } from './input';
+import { buildCommentInput, latestPerHorse, parseCommentBody, type PredRow, type RaceRow, type RaceKey } from './input';
 import { buildPrompt, PROMPT_VERSION } from './prompt';
 
 export interface CommentDeps {
@@ -53,11 +53,11 @@ export async function handleComment(req: Request, deps: CommentDeps): Promise<Re
   let latest: { created_at: string }[];
   try {
     const [pr, rr] = await Promise.all([
-      sb('predictions', `select=hr_name,predicted_rank,p_win,p_top3,model_version,reasons&${raceFilter}`),
+      sb('predictions', `select=hr_name,predicted_rank,p_win,p_top3,model_version,reasons,created_at&${raceFilter}`),
       sb('races', `select=rc_name,rc_dist,track_type,age_cond,prize_cond&${raceFilter}`),
     ]);
     if (!pr.ok || !rr.ok) return json({ error: `데이터 조회 실패(predictions ${pr.status}/races ${rr.status})` }, 502);
-    preds = (await pr.json()) as PredRow[];
+    preds = latestPerHorse((await pr.json()) as PredRow[]);
     race = ((await rr.json()) as RaceRow[])[0];
 
     if (preds.length === 0 || preds.every((p) => !p.reasons)) {
